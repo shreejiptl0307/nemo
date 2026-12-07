@@ -8,8 +8,10 @@ import unittest
 from pathlib import Path
 
 from config import Config, load_dotenv
+from gui_injector import get_os
 from hook_notify import extract_latest_reply, format_notification, process_hook_payload
-from install_hook import HOOK_KEY, install_hook, uninstall_hook
+from install_hook import HOOK_KEY, install_hook, resolve_hooks_path, uninstall_hook
+from preflight import check_prerequisites
 from telegram_client import chunk_message
 
 
@@ -97,6 +99,25 @@ class TestNemo(unittest.TestCase):
         msg = format_notification({"terminationReason": "ERROR", "error": "boom", "cwd": "/tmp/app"}, "")
         self.assertIn("[app] Task finished (ERROR)", msg)
         self.assertIn("Error: boom", msg)
+
+    def test_preflight_and_os_detection(self) -> None:
+        os_name = get_os()
+        self.assertIn(os_name, ("macos", "windows", "linux"))
+        res = check_prerequisites()
+        self.assertTrue(res.python_ok)
+        self.assertEqual(res.os_name, os_name)
+
+    def test_workspace_hooks_path_and_env_arg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "myproj"
+            env_file = ws / ".nemo" / ".env"
+            hooks_path = resolve_hooks_path(workspace=ws)
+            self.assertEqual(hooks_path, ws.resolve() / ".agents" / "hooks.json")
+            install_hook(hooks_path, python_bin="python3", env_file=env_file)
+            data = json.loads(hooks_path.read_text(encoding="utf-8"))
+            cmd = data[HOOK_KEY]["Stop"][0]["command"]
+            self.assertIn("--env", cmd)
+            self.assertIn(".nemo", cmd)
 
 
 if __name__ == "__main__":

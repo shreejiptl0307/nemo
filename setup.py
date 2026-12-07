@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from install_hook import install_hook, resolve_hooks_path
+from preflight import ensure_prerequisites
 from telegram_client import TelegramClient
 
 
@@ -44,9 +45,14 @@ def main() -> None:
     parser.add_argument("--workspace", type=Path, default=None, help="Target project directory (installs per-workspace hook & .env)")
     parser.add_argument("--token", default="", help="Telegram Bot Token from @BotFather")
     parser.add_argument("--chat-id", default="", help="Telegram chat_id (auto-detected if omitted)")
-    parser.add_argument("--app", default="", help="macOS target app name (default: Antigravity)")
+    parser.add_argument("--app", default="", help="Target desktop app name (default: Antigravity)")
     parser.add_argument("--global-hook", action="store_true", help="Install Stop hook globally in ~/.gemini/config/hooks.json")
+    parser.add_argument("--yes", "-y", action="store_true", help="Auto-install missing OS prerequisites without prompting")
     args = parser.parse_args()
+
+    if not ensure_prerequisites(auto_yes=args.yes, interactive=not args.yes):
+        print("Error: Required prerequisites are missing.", file=sys.stderr)
+        sys.exit(1)
 
     token = args.token.strip() or input("Enter Telegram Bot Token (from @BotFather): ").strip()
     if not token:

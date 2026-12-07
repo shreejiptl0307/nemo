@@ -103,6 +103,11 @@ def main() -> None:
     parser.add_argument("--env", default=None, help="Path to a project-specific .env file")
     args, _ = parser.parse_known_args()
 
+    if hasattr(sys.stdin, "reconfigure"):
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
     raw = sys.stdin.read().strip()
     payload: dict[str, Any] = {}
     if raw:
