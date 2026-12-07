@@ -132,6 +132,33 @@ class TestNemo(unittest.TestCase):
             self.assertIn("--env", cmd)
             self.assertIn(".nemo", cmd)
 
+    def test_conversation_id_isolation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            transcript = Path(tmp) / "transcript.jsonl"
+            transcript.write_text(
+                json.dumps({"source": "MODEL", "type": "PLANNER_RESPONSE", "content": "Editor reply"}) + "\n",
+                encoding="utf-8",
+            )
+            cfg = Config(telegram_bot_token="tok", telegram_chat_id="12345", conversation_id="conv-editor")
+            tg = FakeTelegram()
+
+            # Different conversationId -> ignored
+            process_hook_payload(
+                {"conversationId": "conv-other", "transcriptPath": str(transcript)},
+                cfg,
+                tg=tg,  # type: ignore[arg-type]
+            )
+            self.assertEqual(len(tg.sent), 0)
+
+            # Matching conversationId -> forwarded
+            process_hook_payload(
+                {"conversationId": "conv-editor", "transcriptPath": str(transcript)},
+                cfg,
+                tg=tg,  # type: ignore[arg-type]
+            )
+            self.assertEqual(len(tg.sent), 1)
+            self.assertEqual(tg.sent[0][1], "Editor reply")
+
 
 if __name__ == "__main__":
     unittest.main()

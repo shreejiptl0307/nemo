@@ -123,6 +123,12 @@ class TelegramClient:
             payload["offset"] = offset
         return self._request("getUpdates", payload) or []
 
+    def set_my_name(self, name: str) -> None:
+        """Update the bot's display name in Telegram (does not change @username)."""
+        clean_name = name.strip()[:64]
+        if clean_name:
+            self._request("setMyName", {"name": clean_name})
+
     def send_message(self, chat_id: str | int, text: str, *, parse_mode: str | None = None) -> None:
         for part in chunk_message(text):
             payload: dict[str, Any] = {

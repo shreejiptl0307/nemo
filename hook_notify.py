@@ -90,6 +90,12 @@ def process_hook_payload(payload: dict[str, Any], config: Config, tg: TelegramCl
     if not config.telegram_bot_token or not config.telegram_chat_id:
         return {}
 
+    # Strict 1-to-1 chat isolation: if bound to a specific conversationId, ignore other chats.
+    if config.conversation_id:
+        incoming_conv = str(payload.get("conversationId", "")).strip()
+        if incoming_conv and incoming_conv != config.conversation_id:
+            return {}
+
     transcript_path = payload.get("transcriptPath", "")
     reply_text = extract_latest_reply(transcript_path) if transcript_path else ""
     message = format_notification(payload, reply_text, max_chars=config.max_reply_chars)

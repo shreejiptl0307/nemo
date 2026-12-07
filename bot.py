@@ -118,6 +118,7 @@ def run_bot(config: Config) -> None:
                     inject_prompt_to_app(
                         config.target_app,
                         text,
+                        window_title=config.target_window_title,
                         focus_shortcut=config.focus_shortcut,
                         paste_delay_seconds=config.paste_delay_seconds,
                     )

@@ -44,6 +44,8 @@ class Config:
     telegram_bot_token: str
     telegram_chat_id: str
     target_app: str = "Antigravity"
+    target_window_title: str = ""
+    conversation_id: str = ""
     focus_shortcut: str = ""
     paste_delay_seconds: float = 0.25
     poll_timeout_seconds: int = 30
@@ -56,6 +58,8 @@ class Config:
         token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
         chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
         target_app = os.environ.get("TARGET_APP", "Antigravity").strip() or "Antigravity"
+        target_window_title = os.environ.get("TARGET_WINDOW_TITLE", "").strip()
+        conversation_id = os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "").strip()
         focus_shortcut = os.environ.get("FOCUS_SHORTCUT", "").strip()
         paste_delay = float(os.environ.get("PASTE_DELAY_SECONDS", "0.25"))
         poll_timeout = int(os.environ.get("POLL_TIMEOUT_SECONDS", "30"))
@@ -64,6 +68,8 @@ class Config:
             telegram_bot_token=token,
             telegram_chat_id=chat_id,
             target_app=target_app,
+            target_window_title=target_window_title,
+            conversation_id=conversation_id,
             focus_shortcut=focus_shortcut,
             paste_delay_seconds=paste_delay,
             poll_timeout_seconds=poll_timeout,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -26,12 +27,22 @@ def wait_for_chat_id(tg: TelegramClient, bot_username: str) -> str:
                 return str(chat_id)
 
 
-def write_env_file(env_path: Path, token: str, chat_id: str, target_app: str) -> None:
+def write_env_file(
+    env_path: Path,
+    token: str,
+    chat_id: str,
+    target_app: str,
+    *,
+    window_title: str = "",
+    conversation_id: str = "",
+) -> None:
     env_path.parent.mkdir(parents=True, exist_ok=True)
     content = (
         f"TELEGRAM_BOT_TOKEN={token}\n"
         f"TELEGRAM_CHAT_ID={chat_id}\n"
         f"TARGET_APP={target_app}\n"
+        f"TARGET_WINDOW_TITLE={window_title}\n"
+        f"ANTIGRAVITY_CONVERSATION_ID={conversation_id}\n"
         "FOCUS_SHORTCUT=\n"
         "PASTE_DELAY_SECONDS=0.25\n"
         "POLL_TIMEOUT_SECONDS=30\n"
@@ -46,6 +57,13 @@ def main() -> None:
     parser.add_argument("--token", default="", help="Telegram Bot Token from @BotFather")
     parser.add_argument("--chat-id", default="", help="Telegram chat_id (auto-detected if omitted)")
     parser.add_argument("--app", default="", help="Target desktop app name (default: Antigravity)")
+    parser.add_argument("--name", default="", help="Display name for the Telegram bot (e.g. 'editor')")
+    parser.add_argument("--window-title", default="", help="Window title substring to target in the desktop app")
+    parser.add_argument(
+        "--conversation-id",
+        default=os.environ.get("ANTIGRAVITY_CONVERSATION_ID", ""),
+        help="Antigravity conversationId to isolate replies to this chat only",
+    )
     parser.add_argument("--global-hook", action="store_true", help="Install Stop hook globally in ~/.gemini/config/hooks.json")
     parser.add_argument("--yes", "-y", action="store_true", help="Auto-install missing OS prerequisites without prompting")
     args = parser.parse_args()
@@ -64,13 +82,24 @@ def main() -> None:
     bot_username = me.get("username", "your_bot")
     print(f"Verified bot: @{bot_username}")
 
+    workspace_name = args.workspace.resolve().name if args.workspace else ""
+    bot_display_name = args.name.strip() or workspace_name
+    if bot_display_name:
+        try:
+            tg.set_my_name(bot_display_name)
+            print(f"Updated Telegram bot display name to: {bot_display_name}")
+        except Exception as exc:
+            print(f"Warning: could not update bot display name: {exc}", file=sys.stderr)
+
     chat_id = args.chat_id.strip()
     if not chat_id:
         entered = input("Enter your Telegram chat_id (leave blank to auto-detect from Telegram): ").strip()
         chat_id = entered or wait_for_chat_id(tg, bot_username)
     print(f"Using chat_id: {chat_id}")
 
-    target_app = args.app.strip() or input("Target macOS app [Antigravity]: ").strip() or "Antigravity"
+    target_app = args.app.strip() or input("Target desktop app [Antigravity]: ").strip() or "Antigravity"
+    window_title = args.window_title.strip() or bot_display_name
+    conversation_id = args.conversation_id.strip()
 
     if args.workspace:
         workspace = args.workspace.resolve()
@@ -80,13 +109,25 @@ def main() -> None:
         env_path = Path(__file__).resolve().parent / ".env"
         hooks_path = resolve_hooks_path()
 
-    write_env_file(env_path, token, chat_id, target_app)
+    write_env_file(
+        env_path,
+        token,
+        chat_id,
+        target_app,
+        window_title=window_title,
+        conversation_id=conversation_id,
+    )
     print(f"Saved config to {env_path}")
 
     hook_file = install_hook(hooks_path=hooks_path, env_file=env_path)
     print(f"Installed Stop hook in {hook_file}")
 
-    tg.send_message(chat_id, f"Nemo connected! Bot @{bot_username} is linked to {env_path.parent}.")
+    label = bot_display_name or bot_username
+    tg.send_message(
+        chat_id,
+        f"<b>{label}</b> is connected! Only replies from this chat will appear here.",
+        parse_mode="HTML",
+    )
     print("\nSetup complete! Start the bot with:")
     print(f'  python3 "{Path(__file__).resolve().parent / "bot.py"}" --env "{env_path}"')
 

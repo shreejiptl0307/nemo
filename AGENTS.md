@@ -13,9 +13,9 @@ If the user pastes this repository URL into an existing Antigravity (or Claude/C
    - On macOS, remind the user to enable **Accessibility** for their terminal app in **System Settings -> Privacy & Security -> Accessibility**.
 3. **Ask for the Chat's Telegram Bot Token**:
    - Ask the user for their Telegram Bot Token (created via `@BotFather`) for this specific chat/project, and optionally their `TELEGRAM_CHAT_ID` (if they don't know it, `setup.py` auto-detects it when they send `/start` to the bot).
-4. **Run Per-Workspace Setup**:
+4. **Run Per-Workspace Setup** (auto-renames the Telegram bot's display name to the chat/project name and locks replies to this exact `conversationId` + window):
    ```bash
-   python3 <repo_path>/setup.py --workspace "<workspace>" --token "<BOT_TOKEN>" --chat-id "<CHAT_ID>" --app "Antigravity"
+   python3 <repo_path>/setup.py --workspace "<workspace>" --name "<chat_or_project_name>" --token "<BOT_TOKEN>" --chat-id "<CHAT_ID>" --conversation-id "$ANTIGRAVITY_CONVERSATION_ID" --app "Antigravity"
    ```
    (Use `python` instead of `python3` on Windows, and omit `--chat-id` if running interactively to auto-detect it.)
 5. **Start the Bot**:

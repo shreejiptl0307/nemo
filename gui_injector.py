@@ -58,10 +58,12 @@ def _inject_macos(
     prompt: str,
     focus_shortcut: str,
     paste_delay_seconds: float,
+    window_title: str = "",
 ) -> None:
     prev = subprocess.run(["pbpaste"], capture_output=True)
     previous_clipboard = prev.stdout if prev.returncode == 0 else b""
     escaped_app = _escape_applescript(app_name)
+    escaped_title = _escape_applescript(window_title)
 
     try:
         subprocess.run(["pbcopy"], input=prompt.encode("utf-8"), check=True)
@@ -69,10 +71,26 @@ def _inject_macos(
         if focus_shortcut:
             shortcut_block = f"keystroke {focus_shortcut}\n        delay {paste_delay_seconds}\n"
 
+        window_focus_block = ""
+        if escaped_title:
+            window_focus_block = f'''
+    try
+        tell process "{escaped_app}"
+            set frontmost to true
+            repeat with w in windows
+                if (name of w) contains "{escaped_title}" then
+                    perform action "AXRaise" of w
+                    exit repeat
+                end if
+            end repeat
+        end tell
+    end try
+    delay {paste_delay_seconds}'''
+
         applescript = f'''
 tell application "{escaped_app}" to activate
 delay {paste_delay_seconds}
-tell application "System Events"
+tell application "System Events"{window_focus_block}
     {shortcut_block}    keystroke "v" using {{command down}}
     delay {paste_delay_seconds}
     key code 36
@@ -196,17 +214,18 @@ def inject_prompt_to_app(
     app_name: str,
     prompt: str,
     *,
+    window_title: str = "",
     focus_shortcut: str = "",
     paste_delay_seconds: float = 0.25,
 ) -> None:
-    """Bring `app_name` to front, paste `prompt` into the active input, and press Return."""
+    """Bring `app_name` (and optional `window_title`) to front, paste `prompt`, and press Return."""
     if not prompt.strip():
         raise ValueError("Prompt cannot be empty.")
 
     os_name = get_os()
     if os_name == "macos":
-        _inject_macos(app_name, prompt, focus_shortcut, paste_delay_seconds)
+        _inject_macos(app_name, prompt, focus_shortcut, paste_delay_seconds, window_title=window_title)
     elif os_name == "windows":
-        _inject_windows(app_name, prompt, paste_delay_seconds)
+        _inject_windows(window_title or app_name, prompt, paste_delay_seconds)
     else:
-        _inject_linux(app_name, prompt, paste_delay_seconds)
+        _inject_linux(window_title or app_name, prompt, paste_delay_seconds)
