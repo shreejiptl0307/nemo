@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from config import Config
-from telegram_client import TelegramClient
+from telegram_client import TelegramClient, markdown_to_telegram_html
 
 
 def _extract_entry_text(entry: dict[str, Any]) -> str:
@@ -60,21 +60,24 @@ def extract_latest_reply(transcript_path: str | Path) -> str:
 
 
 def format_notification(payload: dict[str, Any], reply_text: str, max_chars: int = 12000) -> str:
-    """Format the Telegram notification message from the Stop hook payload."""
+    """Format the Telegram notification message cleanly, matching Antigravity's reply style."""
     reason = payload.get("terminationReason", "DONE")
     error = payload.get("error", "")
     cwd = payload.get("cwd", "")
     project_name = Path(cwd).name if cwd else "Antigravity"
 
-    header = f"[{project_name}] Task finished ({reason})"
-    if error:
-        header += f"\nError: {error}"
-
     if reply_text:
         body = reply_text
         if len(body) > max_chars:
             body = body[:max_chars] + "\n\n...(truncated)"
-        return f"{header}\n\n{body}"
+        formatted = markdown_to_telegram_html(body)
+        if error:
+            return f"<b>[{project_name}] Error:</b> {error}\n\n{formatted}"
+        return formatted
+
+    header = f"<b>[{project_name}]</b> Task finished ({reason})"
+    if error:
+        header += f"\n<b>Error:</b> {error}"
 
     last_input = str(payload.get("lastUserInput", "")).strip()
     if last_input:
@@ -92,7 +95,7 @@ def process_hook_payload(payload: dict[str, Any], config: Config, tg: TelegramCl
     message = format_notification(payload, reply_text, max_chars=config.max_reply_chars)
 
     client = tg or TelegramClient(config.telegram_bot_token, timeout=20)
-    client.send_message(config.telegram_chat_id, message)
+    client.send_message(config.telegram_chat_id, message, parse_mode="HTML")
     return {}
 
 

@@ -12,14 +12,14 @@ from gui_injector import get_os
 from hook_notify import extract_latest_reply, format_notification, process_hook_payload
 from install_hook import HOOK_KEY, install_hook, resolve_hooks_path, uninstall_hook
 from preflight import check_prerequisites
-from telegram_client import chunk_message
+from telegram_client import chunk_message, markdown_to_telegram_html
 
 
 class FakeTelegram:
     def __init__(self) -> None:
         self.sent: list[tuple[str, str]] = []
 
-    def send_message(self, chat_id: str | int, text: str) -> None:
+    def send_message(self, chat_id: str | int, text: str, *, parse_mode: str | None = None) -> None:
         self.sent.append((str(chat_id), text))
 
 
@@ -68,8 +68,21 @@ class TestNemo(unittest.TestCase):
             self.assertEqual(res, {})
             self.assertEqual(len(tg.sent), 1)
             self.assertEqual(tg.sent[0][0], "12345")
-            self.assertIn("[Nemo] Task finished (NO_TOOL_CALL)", tg.sent[0][1])
-            self.assertIn("All tests pass!", tg.sent[0][1])
+            self.assertEqual(tg.sent[0][1], "All tests pass!")
+
+    def test_markdown_to_telegram_html(self) -> None:
+        raw = (
+            "### What Was Added\n"
+            "1. **Item Table ([`src/db/schema.ts`](file:///Users/Shreeji/Downloads/app/src/db/schema.ts#L43))**:\n"
+            "- Added `itemAverages` & `<T>`.\n"
+            "* `npx tsc --noEmit` succeeded.\n"
+        )
+        rendered = markdown_to_telegram_html(raw)
+        self.assertIn("<b>What Was Added</b>", rendered)
+        self.assertIn("<code>src/db/schema.ts</code>", rendered)
+        self.assertNotIn("file://", rendered)
+        self.assertIn("• Added <code>itemAverages</code> &amp; <code>&lt;T&gt;</code>.", rendered)
+        self.assertIn("• <code>npx tsc --noEmit</code> succeeded.", rendered)
 
     def test_install_and_uninstall_hook_preserves_existing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -97,8 +110,8 @@ class TestNemo(unittest.TestCase):
 
     def test_format_notification_fallback_when_no_reply(self) -> None:
         msg = format_notification({"terminationReason": "ERROR", "error": "boom", "cwd": "/tmp/app"}, "")
-        self.assertIn("[app] Task finished (ERROR)", msg)
-        self.assertIn("Error: boom", msg)
+        self.assertIn("<b>[app]</b> Task finished (ERROR)", msg)
+        self.assertIn("<b>Error:</b> boom", msg)
 
     def test_preflight_and_os_detection(self) -> None:
         os_name = get_os()
