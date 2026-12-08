@@ -138,6 +138,11 @@ def run_bot(config: Config) -> None:
 if __name__ == "__main__":
     import argparse
 
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="Run Nemo Telegram <-> Desktop AI bridge bot.")
     parser.add_argument("--env", default=None, help="Path to a project-specific .env file")
     args = parser.parse_args()

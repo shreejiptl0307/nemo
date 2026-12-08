@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from typing import Any
@@ -101,21 +102,34 @@ class TelegramClient:
     def _request(self, method: str, payload: dict[str, Any] | None = None) -> Any:
         url = f"{self.base_url}/{method}"
         data = json.dumps(payload or {}).encode("utf-8")
-        req = urllib.request.Request(
-            url,
-            data=data,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"Telegram API HTTP {exc.code} on {method}: {detail}") from exc
-        if not body.get("ok"):
-            raise RuntimeError(f"Telegram API error on {method}: {body}")
-        return body.get("result")
+        last_exc: Exception | None = None
+        for attempt in range(2):
+            req = urllib.request.Request(
+                url,
+                data=data,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                if not body.get("ok"):
+                    raise RuntimeError(f"Telegram API error on {method}: {body}")
+                return body.get("result")
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")
+                if exc.code >= 500 and attempt == 0:
+                    last_exc = RuntimeError(f"Telegram API HTTP {exc.code} on {method}: {detail}")
+                    time.sleep(1.0)
+                    continue
+                raise RuntimeError(f"Telegram API HTTP {exc.code} on {method}: {detail}") from exc
+            except (urllib.error.URLError, TimeoutError, ConnectionResetError) as exc:
+                last_exc = exc
+                if attempt == 0:
+                    time.sleep(1.0)
+                    continue
+                raise RuntimeError(f"Telegram network error on {method}: {exc}") from exc
+        raise RuntimeError(f"Telegram request failed on {method}: {last_exc}")
 
     def get_updates(self, offset: int | None = None, timeout: int = 30) -> list[dict[str, Any]]:
         payload: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["message"]}

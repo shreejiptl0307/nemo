@@ -68,6 +68,11 @@ def main() -> None:
     parser.add_argument("--yes", "-y", action="store_true", help="Auto-install missing OS prerequisites without prompting")
     args = parser.parse_args()
 
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
     if not ensure_prerequisites(auto_yes=args.yes, interactive=not args.yes):
         print("Error: Required prerequisites are missing.", file=sys.stderr)
         sys.exit(1)
@@ -91,13 +96,10 @@ def main() -> None:
         except Exception as exc:
             print(f"Warning: could not update bot display name: {exc}", file=sys.stderr)
 
-    chat_id = args.chat_id.strip()
-    if not chat_id:
-        entered = input("Enter your Telegram chat_id (leave blank to auto-detect from Telegram): ").strip()
-        chat_id = entered or wait_for_chat_id(tg, bot_username)
+    chat_id = args.chat_id.strip() or wait_for_chat_id(tg, bot_username)
     print(f"Using chat_id: {chat_id}")
 
-    target_app = args.app.strip() or input("Target desktop app [Antigravity]: ").strip() or "Antigravity"
+    target_app = args.app.strip() or "Antigravity"
     window_title = args.window_title.strip() or bot_display_name
     conversation_id = args.conversation_id.strip()
 

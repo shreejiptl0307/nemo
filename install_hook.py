@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -36,6 +37,9 @@ def install_hook(
     cmd = f'"{python_bin}" "{HOOK_SCRIPT}"'
     if env_file is not None:
         cmd += f' --env "{env_file.resolve()}"'
+    # On Windows, cmd /c strips outer quotes when multiple quoted args exist unless wrapped.
+    if os.name == "nt":
+        cmd = f'"{cmd}"'
 
     data[HOOK_KEY] = {
         "Stop": [

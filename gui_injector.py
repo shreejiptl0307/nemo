@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import platform
 import shutil
 import subprocess
@@ -38,13 +39,16 @@ def is_app_running(app_name: str) -> bool:
     if os_name == "windows":
         escaped = _escape_powershell_single(app_name)
         ps = (
-            f"Get-Process | Where-Object {{ $_.MainWindowTitle -like '*{escaped}*' "
-            f"-or $_.ProcessName -like '*{escaped}*' }} | Select-Object -First 1"
+            f"Get-Process | Where-Object {{ $_.MainWindowHandle -ne 0 -and "
+            f"($_.MainWindowTitle -like '*{escaped}*' -or $_.ProcessName -like '*{escaped}*') }} "
+            f"| Select-Object -First 1"
         )
         res = subprocess.run(
             ["powershell", "-NoProfile", "-Command", ps],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         return res.returncode == 0 and bool(res.stdout.strip())
 
@@ -117,27 +121,41 @@ def _inject_windows(
     app_name: str,
     prompt: str,
     paste_delay_seconds: float,
+    window_title: str = "",
 ) -> None:
-    delay_ms = max(100, int(paste_delay_seconds * 1000))
-    escaped_app = _escape_powershell_single(app_name)
-    escaped_prompt = _escape_powershell_single(prompt)
+    delay_ms = max(150, int(paste_delay_seconds * 1000))
+    search_title = _escape_powershell_single(window_title or app_name)
+    search_app = _escape_powershell_single(app_name)
+    prompt_b64 = base64.b64encode(prompt.encode("utf-8")).decode("ascii")
 
     ps_script = f"""
 $ErrorActionPreference = 'Stop'
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public class NemoWin32 {{
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+}}
+"@
 $prev = Get-Clipboard -Raw -ErrorAction SilentlyContinue
 try {{
-    Set-Clipboard -Value '{escaped_prompt}'
+    $bytes = [Convert]::FromBase64String('{prompt_b64}')
+    $text = [System.Text.Encoding]::UTF8.GetString($bytes)
+    Set-Clipboard -Value $text
+
+    $proc = Get-Process | Where-Object {{ $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like '*{search_title}*' }} | Select-Object -First 1
+    if (-not $proc -and '{search_title}' -ne '{search_app}') {{
+        $proc = Get-Process | Where-Object {{ $_.MainWindowHandle -ne 0 -and ($_.MainWindowTitle -like '*{search_app}*' -or $_.ProcessName -like '*{search_app}*') }} | Select-Object -First 1
+    }}
+    if (-not $proc) {{
+        throw "Could not find an open window matching '{search_title}'."
+    }}
+
+    [NemoWin32]::ShowWindow($proc.MainWindowHandle, 9) | Out-Null
+    [NemoWin32]::SetForegroundWindow($proc.MainWindowHandle) | Out-Null
     $wshell = New-Object -ComObject WScript.Shell
-    $activated = $wshell.AppActivate('{escaped_app}')
-    if (-not $activated) {{
-        $proc = Get-Process | Where-Object {{ $_.MainWindowTitle -like '*{escaped_app}*' -or $_.ProcessName -like '*{escaped_app}*' }} | Select-Object -First 1
-        if ($proc -and $proc.MainWindowHandle -ne 0) {{
-            $activated = $wshell.AppActivate($proc.Id)
-        }}
-    }}
-    if (-not $activated) {{
-        throw "Could not find or focus window matching '{escaped_app}'."
-    }}
+    $wshell.AppActivate($proc.Id) | Out-Null
     Start-Sleep -Milliseconds {delay_ms}
     $wshell.SendKeys('^v')
     Start-Sleep -Milliseconds {delay_ms}
@@ -158,7 +176,8 @@ try {{
     )
     if res.returncode != 0:
         raise RuntimeError(
-            f"Windows PowerShell injection failed for '{app_name}': {res.stderr.strip() or res.stdout.strip()}"
+            f"Windows PowerShell injection failed for '{window_title or app_name}': "
+            f"{res.stderr.strip() or res.stdout.strip()}"
         )
 
 
@@ -226,6 +245,6 @@ def inject_prompt_to_app(
     if os_name == "macos":
         _inject_macos(app_name, prompt, focus_shortcut, paste_delay_seconds, window_title=window_title)
     elif os_name == "windows":
-        _inject_windows(window_title or app_name, prompt, paste_delay_seconds)
+        _inject_windows(app_name, prompt, paste_delay_seconds, window_title=window_title)
     else:
         _inject_linux(window_title or app_name, prompt, paste_delay_seconds)
